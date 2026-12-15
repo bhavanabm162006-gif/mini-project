@@ -1,173 +1,789 @@
+
+/* ==========================================
+   ELECTRICITY DEMAND FORECASTING SYSTEM
+========================================== */
+
 const form = document.getElementById("predictionForm");
-const result = document.getElementById("result");
 
-const ctx = document.getElementById("predictionChart");
+const resultBox = document.getElementById("result");
 
-let predictionCount = 0;
+const predictedValue = document.getElementById("predicted-value");
 
-// Create live prediction chart
+const featureStatus = document.getElementById("feature-status");
 
-const predictionChart = new Chart(ctx, {
+const connectionStatus = document.getElementById("connection-status");
 
-    type: "line",
+const predictButton = document.getElementById("predictButton");
 
-    data: {
+const forecastStatus = document.getElementById("forecast-status");
 
-        labels: [],
+const comparisonStatus = document.getElementById("comparison-status");
 
-        datasets: [{
+let latestFeatures = null;
 
-            label: "Predicted Electricity Demand",
+let comparisonCharts = {};
 
-            data: [],
 
-            borderColor: "blue",
+/* ==========================================
+   1. LATEST PREDICTION CHART
+========================================== */
 
-            backgroundColor: "rgba(0, 123, 255, 0.15)",
+const predictionChart = new Chart(
+    document.getElementById("predictionChart"),
+    {
+        type: "bar",
 
-            borderWidth: 3,
+        data: {
+            labels: [
+                "Previous Actual Demand",
+                "Predicted Demand"
+            ],
 
-            tension: 0.3,
+            datasets: [{
+                label: "Electricity Demand",
 
-            fill: true,
+                data: [0, 0],
 
-            pointRadius: 5
+                backgroundColor: [
+                    "#3977d5",
+                    "#16a34a"
+                ],
 
-        }]
+                borderRadius: 10,
 
-    },
+                barThickness: 70
+            }]
+        },
 
-    options: {
+        options: {
+            responsive: true,
 
-        responsive: true,
+            maintainAspectRatio: false,
 
-        maintainAspectRatio: true,
-
-        scales: {
-
-            y: {
-
-                title: {
-
-                    display: true,
-
-                    text: "Electricity Demand"
-
+            plugins: {
+                legend: {
+                    display: false
                 }
-
             },
 
-            x: {
+            scales: {
+                y: {
+                    beginAtZero: true,
 
-                title: {
-
-                    display: true,
-
-                    text: "Prediction Number"
-
+                    title: {
+                        display: true,
+                        text: "Electricity Demand"
+                    }
                 }
-
             }
-
         }
+    }
+);
+
+
+/* ==========================================
+   2. FUTURE FORECAST CHART
+========================================== */
+
+const futureForecastChart = new Chart(
+    document.getElementById("futureForecastChart"),
+    {
+        type: "line",
+
+        data: {
+            labels: [],
+
+            datasets: [{
+                label: "Predicted Electricity Demand",
+
+                data: [],
+
+                borderColor: "#315caa",
+
+                backgroundColor: "rgba(49, 92, 170, 0.15)",
+
+                fill: true,
+
+                tension: 0.35,
+
+                borderWidth: 3,
+
+                pointRadius: 3,
+
+                pointBackgroundColor: "#315caa"
+            }]
+        },
+
+        options: {
+            responsive: true,
+
+            maintainAspectRatio: false,
+
+            plugins: {
+                legend: {
+                    display: true
+                }
+            },
+
+            scales: {
+                x: {
+                    title: {
+                        display: true,
+                        text: "Future Time"
+                    }
+                },
+
+                y: {
+                    beginAtZero: false,
+
+                    title: {
+                        display: true,
+                        text: "Predicted Electricity Demand"
+                    }
+                }
+            }
+        }
+    }
+);
+
+
+/* ==========================================
+   3. AUTOMATICALLY LOAD LATEST FEATURES
+========================================== */
+
+async function loadLatestFeatures() {
+
+    try {
+
+        featureStatus.textContent =
+            "Fetching latest values from dataset...";
+
+        connectionStatus.textContent = "Connecting";
+
+        const response = await fetch("/api/latest-features");
+
+        const data = await response.json();
+
+        if (!response.ok || data.status !== "success") {
+            throw new Error(
+                data.message || "Unable to load dataset."
+            );
+        }
+
+        latestFeatures = data.features;
+
+
+        // TIME FEATURES
+
+        document.getElementById("hour").value =
+            latestFeatures.hour;
+
+        document.getElementById("day").value =
+            latestFeatures.day;
+
+        document.getElementById("month").value =
+            latestFeatures.month;
+
+        document.getElementById("day_of_week").value =
+            latestFeatures.day_of_week;
+
+        document.getElementById("is_weekend").value =
+            latestFeatures.is_weekend ? "Yes" : "No";
+
+
+        // PREVIOUS DEMAND VALUES
+
+        document.getElementById("lag_1").value =
+            latestFeatures.lag_1.toFixed(2);
+
+        document.getElementById("lag_24").value =
+            latestFeatures.lag_24.toFixed(2);
+
+        document.getElementById("lag_168").value =
+            latestFeatures.lag_168.toFixed(2);
+
+
+        // STATUS
+
+        featureStatus.textContent =
+            "Latest dataset values loaded successfully. Prediction time: " +
+            new Date(data.prediction_timestamp).toLocaleString();
+
+        connectionStatus.textContent = "Connected";
+
+        connectionStatus.style.background = "#dcfce7";
+
+        connectionStatus.style.color = "#166534";
+
+
+        // UPDATE ACTUAL DEMAND CHART
+
+        predictionChart.data.datasets[0].data = [
+            latestFeatures.lag_1,
+            0
+        ];
+
+        predictionChart.update();
+
+
+    } catch (error) {
+
+        console.error("Feature loading error:", error);
+
+        latestFeatures = null;
+
+        featureStatus.textContent = error.message;
+
+        connectionStatus.textContent = "Error";
+
+        connectionStatus.style.background = "#fee2e2";
+
+        connectionStatus.style.color = "#b91c1c";
 
     }
 
-});
+}
 
 
-// Handle prediction form
+/* ==========================================
+   4. PREDICT ELECTRICITY DEMAND
+========================================== */
 
 form.addEventListener("submit", async function(event) {
 
     event.preventDefault();
 
-    const data = {
+    if (!latestFeatures) {
 
-        hour: Number(document.getElementById("hour").value),
+        alert("Dataset values are not loaded yet. Please wait.");
 
-        day: Number(document.getElementById("day").value),
-
-        month: Number(document.getElementById("month").value),
-
-        day_of_week: Number(document.getElementById("day_of_week").value),
-
-        demand_lag_1: Number(document.getElementById("demand_lag_1").value),
-
-        demand_lag_2: Number(document.getElementById("demand_lag_2").value),
-
-        demand_lag_4: Number(document.getElementById("demand_lag_4").value),
-
-        demand_rolling_mean: Number(document.getElementById("demand_rolling_mean").value)
-
-    };
-
-    result.textContent = "Predicting...";
+        return;
+    }
 
     try {
 
-        const response = await fetch(
-            "http://127.0.0.1:5000/predict",
-            {
+        predictButton.disabled = true;
 
-                method: "POST",
+        predictButton.textContent = "Predicting...";
 
-                headers: {
+        resultBox.classList.add("hidden");
 
-                    "Content-Type": "application/json"
 
-                },
+        const response = await fetch("/predict", {
 
-                body: JSON.stringify(data)
+            method: "POST",
 
-            }
-        );
+            headers: {
+                "Content-Type": "application/json"
+            },
 
-        const output = await response.json();
+            body: JSON.stringify(latestFeatures)
 
-        if (!response.ok) {
+        });
 
-            throw new Error(output.error || "Prediction failed");
+
+        const data = await response.json();
+
+        if (!response.ok || data.status !== "success") {
+
+            throw new Error(
+                data.message || "Prediction failed."
+            );
 
         }
 
-        const prediction = Number(
-            output.predicted_electricity_demand
-        );
+
+        const prediction =
+            Number(data.predicted_electricity_demand);
 
         if (!Number.isFinite(prediction)) {
-
-            throw new Error("Invalid prediction received");
-
+            throw new Error("Invalid prediction received.");
         }
 
-        // Display prediction
 
-        result.textContent =
-            "Predicted Electricity Demand: " +
+        // DISPLAY PREDICTION
+
+        predictedValue.textContent =
             prediction.toFixed(2);
 
+        resultBox.classList.remove("hidden");
 
-        // Update live graph
 
-        predictionCount++;
+        // UPDATE CHART
 
-        predictionChart.data.labels.push(
-            "Prediction " + predictionCount
-        );
-
-        predictionChart.data.datasets[0].data.push(
+        predictionChart.data.datasets[0].data = [
+            latestFeatures.lag_1,
             prediction
-        );
+        ];
 
         predictionChart.update();
 
-    }
 
-    catch (error) {
+    } catch (error) {
 
-        result.textContent = "Error: " + error.message;
+        console.error("Prediction error:", error);
+
+        alert("Prediction Error: " + error.message);
+
+    } finally {
+
+        predictButton.disabled = false;
+
+        predictButton.textContent =
+            "⚡ Predict Electricity Demand";
 
     }
 
 });
+
+
+/* ==========================================
+   5. LOAD 24-HOUR FUTURE FORECAST
+========================================== */
+
+async function loadFutureForecast() {
+
+    try {
+
+        forecastStatus.textContent =
+            "Loading future forecast...";
+
+        forecastStatus.className = "forecast-status";
+
+
+        const response = await fetch("/api/forecast");
+
+        const data = await response.json();
+
+
+        if (!response.ok || data.status !== "success") {
+
+            throw new Error(
+                data.message || "Unable to load forecast."
+            );
+
+        }
+
+
+        if (!Array.isArray(data.data) || data.data.length === 0) {
+
+            throw new Error("No forecast data available.");
+
+        }
+
+
+        // TIMESTAMPS
+
+        const labels = data.data.map(item => {
+
+            return new Date(item.timestamp).toLocaleString(
+                "en-IN",
+                {
+                    day: "2-digit",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: true
+                }
+            );
+
+        });
+
+
+        // PREDICTED VALUES
+
+        const values = data.data.map(item => {
+
+            return Number(item.predicted_demand);
+
+        });
+
+
+        if (values.some(value => !Number.isFinite(value))) {
+
+            throw new Error(
+                "Invalid prediction values in forecast data."
+            );
+
+        }
+
+
+        // UPDATE GRAPH
+
+        futureForecastChart.data.labels = labels;
+
+        futureForecastChart.data.datasets[0].data = values;
+
+        futureForecastChart.update();
+
+
+        forecastStatus.textContent =
+            "Successfully loaded " + values.length +
+            " future hourly predictions.";
+
+        forecastStatus.className =
+            "forecast-status success";
+
+
+    } catch (error) {
+
+        console.error("Future forecast error:", error);
+
+        forecastStatus.textContent =
+            "Forecast Error: " + error.message;
+
+        forecastStatus.className =
+            "forecast-status error";
+
+    }
+
+}
+
+
+/* ==========================================
+   6. MODEL COMPARISON DASHBOARD
+========================================== */
+
+async function loadModelComparison() {
+
+    try {
+
+        comparisonStatus.textContent =
+            "Loading model comparison results...";
+
+        const response = await fetch("/api/model-comparison");
+
+        const result = await response.json();
+
+        if (!response.ok || result.status !== "success") {
+
+            throw new Error(
+                result.message || "Unable to load model results."
+            );
+
+        }
+
+
+        const models = result.data;
+
+        if (!Array.isArray(models) || models.length === 0) {
+
+            throw new Error("No model comparison results found.");
+
+        }
+
+
+        const linear = models.find(
+            model => model.Model === "Linear Regression"
+        );
+
+        const forest = models.find(
+            model => model.Model === "Random Forest Regression"
+        );
+
+
+        if (!linear || !forest) {
+
+            throw new Error("Required model results are missing.");
+
+        }
+
+
+        // METRIC CONFIGURATION
+
+        const metrics = [
+            {
+                key: "MAE",
+                id: "mae-best",
+                lower: true
+            },
+            {
+                key: "RMSE",
+                id: "rmse-best",
+                lower: true
+            },
+            {
+                key: "MAPE (%)",
+                id: "mape-best",
+                lower: true
+            },
+            {
+                key: "R2 Score",
+                id: "r2-best",
+                lower: false
+            }
+        ];
+
+
+        // DISPLAY BEST METRIC VALUES
+
+        metrics.forEach(metric => {
+
+            const first = Number(linear[metric.key]);
+
+            const second = Number(forest[metric.key]);
+
+            const best = metric.lower
+                ? Math.min(first, second)
+                : Math.max(first, second);
+
+            document.getElementById(metric.id).textContent =
+                best.toFixed(3);
+
+        });
+
+
+        // COMPARISON TABLE
+
+        const tableBody = document.getElementById(
+            "comparisonTableBody"
+        );
+
+        tableBody.innerHTML = "";
+
+
+        models.forEach(model => {
+
+            const row = document.createElement("tr");
+
+            const nameCell = document.createElement("td");
+
+            nameCell.textContent = model.Model;
+
+            row.appendChild(nameCell);
+
+
+            metrics.forEach(metric => {
+
+                const cell = document.createElement("td");
+
+                const currentValue = Number(model[metric.key]);
+
+                const otherModel = models.find(
+                    item => item.Model !== model.Model
+                );
+
+                const otherValue = Number(
+                    otherModel[metric.key]
+                );
+
+                cell.textContent = currentValue.toFixed(3);
+
+                const isBest = metric.lower
+                    ? currentValue < otherValue
+                    : currentValue > otherValue;
+
+                if (isBest) {
+
+                    cell.classList.add("best-value");
+
+                }
+
+                row.appendChild(cell);
+
+            });
+
+
+            tableBody.appendChild(row);
+
+        });
+
+
+        // CREATE FOUR CHARTS
+
+        createComparisonChart(
+            "maeChart",
+            "MAE",
+            linear.MAE,
+            forest.MAE
+        );
+
+        createComparisonChart(
+            "rmseChart",
+            "RMSE",
+            linear.RMSE,
+            forest.RMSE
+        );
+
+        createComparisonChart(
+            "mapeChart",
+            "MAPE (%)",
+            linear["MAPE (%)"],
+            forest["MAPE (%)"]
+        );
+
+        createComparisonChart(
+            "r2Chart",
+            "R² Score",
+            linear["R2 Score"],
+            forest["R2 Score"]
+        );
+
+
+        // IDENTIFY BEST MODEL
+
+        const bestModel = metrics.every(metric => {
+
+            const first = Number(linear[metric.key]);
+
+            const second = Number(forest[metric.key]);
+
+            return metric.lower
+                ? second < first
+                : second > first;
+
+        }) ? forest.Model : "Model comparison";
+
+
+        document.getElementById("best-model-name").textContent =
+            bestModel;
+
+        document.getElementById(
+            "best-model-description"
+        ).textContent =
+            "Random Forest has lower MAE, RMSE and MAPE, " +
+            "and a higher R² score than Linear Regression. " +
+            "It is the better-performing model on this test dataset.";
+
+
+        comparisonStatus.textContent =
+            "Model comparison results loaded successfully.";
+
+        comparisonStatus.className =
+            "forecast-status success";
+
+
+    } catch (error) {
+
+        console.error("Model comparison error:", error);
+
+        comparisonStatus.textContent =
+            "Comparison Error: " + error.message;
+
+        comparisonStatus.className =
+            "forecast-status error";
+
+        document.getElementById(
+            "comparisonTableBody"
+        ).innerHTML =
+            '<tr><td colspan="5">Unable to load model results.</td></tr>';
+
+    }
+
+}
+
+
+/* ==========================================
+   7. CREATE MODEL COMPARISON CHARTS
+========================================== */
+
+function createComparisonChart(
+    canvasId,
+    metricName,
+    linearValue,
+    forestValue
+) {
+
+    const canvas = document.getElementById(canvasId);
+
+    if (!canvas) {
+        return;
+    }
+
+
+    // DESTROY PREVIOUS CHART IF PRESENT
+
+    if (comparisonCharts[canvasId]) {
+
+        comparisonCharts[canvasId].destroy();
+
+    }
+
+
+    comparisonCharts[canvasId] = new Chart(canvas, {
+
+        type: "bar",
+
+        data: {
+
+            labels: [
+                "Linear Regression",
+                "Random Forest"
+            ],
+
+            datasets: [{
+
+                label: metricName,
+
+                data: [
+                    Number(linearValue),
+                    Number(forestValue)
+                ],
+
+                backgroundColor: [
+                    "#3977d5",
+                    "#16a34a"
+                ],
+
+                borderRadius: 8,
+
+                barThickness: 55
+
+            }]
+
+        },
+
+        options: {
+
+            responsive: true,
+
+            maintainAspectRatio: false,
+
+            plugins: {
+
+                legend: {
+                    display: false
+                }
+
+            },
+
+            scales: {
+
+                y: {
+
+                    beginAtZero: true,
+
+                    title: {
+                        display: true,
+                        text: metricName
+                    }
+
+                }
+
+            }
+
+        }
+
+    });
+
+}
+
+
+/* ==========================================
+   8. LOAD ALL DASHBOARD DATA
+========================================== */
+
+async function initializeDashboard() {
+
+    await Promise.all([
+        loadLatestFeatures(),
+        loadFutureForecast(),
+        loadModelComparison()
+    ]);
+
+}
+
+
+// RUN AFTER HTML HAS LOADED
+
+initializeDashboard();

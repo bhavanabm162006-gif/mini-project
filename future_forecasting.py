@@ -3,19 +3,16 @@ import os
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
-
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
-from sklearn.linear_model import LinearRegression
+import joblib
 
 print("\nFUTURE ELECTRICITY DEMAND FORECASTING")
-print("=" * 45)
+print("=" * 50)
 
 # STEP 1: Create output folder
 os.makedirs("output", exist_ok=True)
 
-# STEP 2: Load cleaned dataset
-df = pd.read_csv("output/cleaned_electricity_data.csv")
+# STEP 2: Load historical hourly dataset
+df = pd.read_csv("output/hourly_electricity_data.csv")
 
 df["TIME STAMP"] = pd.to_datetime(
     df["TIME STAMP"], errors="coerce"
@@ -32,128 +29,151 @@ df = df.dropna(
 df = df.sort_values("TIME STAMP")
 df = df.drop_duplicates(subset=["TIME STAMP"])
 
-# STEP 3: Find the most common time interval
-time_differences = df["TIME STAMP"].diff().dropna()
-time_interval = time_differences.mode().iloc[0]
-
 print("\nDataset loaded successfully!")
 print("Historical records:", len(df))
-print("Most common time interval:", time_interval)
-print("Last recorded timestamp:", df["TIME STAMP"].iloc[-1])
 
-# STEP 4: Prepare historical data
-timestamps = df["TIME STAMP"].tolist()
-demand_values = df["state_demand"].astype(float).tolist()
+# STEP 3: Prepare historical demand
+df = df.set_index("TIME STAMP")
 
-if len(demand_values) < 5:
-    raise ValueError("Not enough records for forecasting.")
+history = df["state_demand"].astype(float).copy()
 
-# STEP 5: Create training features
-def create_features(timestamp, history):
+# Check hourly continuity
+expected_index = pd.date_range(
+    start=history.index.min(),
+    end=history.index.max(),
+    freq="h"
+)
 
-    return [
-        timestamp.hour,
-        timestamp.day,
-        timestamp.month,
-        timestamp.day_of_week,
-        history[-1],
-        history[-2],
-        history[-4],
-        np.mean(history[-4:])
-    ]
+if not history.index.equals(expected_index):
+    raise ValueError(
+        "Hourly timestamps are missing or irregular. "
+        "Please check hourly_electricity_data.csv."
+    )
 
+print("Last recorded timestamp:", history.index[-1])
+print("Last recorded demand:", round(history.iloc[-1], 2))
+
+# STEP 4: Load trained Random Forest model
+model_path = "models/random_forest.pkl"
+
+if not os.path.exists(model_path):
+    raise FileNotFoundError(
+        "Random Forest model not found. "
+        "Run model_comparison.py first."
+    )
+
+model = joblib.load(model_path)
+
+print("\nRandom Forest model loaded successfully!")
+
+# STEP 5: Define model features
 feature_names = [
     "hour",
     "day",
     "month",
     "day_of_week",
-    "demand_lag_1",
-    "demand_lag_2",
-    "demand_lag_4",
-    "demand_rolling_mean"
+    "is_weekend",
+    "lag_1",
+    "lag_24",
+    "lag_168"
 ]
 
-X_train = []
-y_train = []
-
-for i in range(4, len(demand_values)):
-
-    features = create_features(
-        timestamps[i], demand_values[:i]
-    )
-
-    X_train.append(features)
-    y_train.append(demand_values[i])
-
-X_train = pd.DataFrame(
-    X_train, columns=feature_names
-)
-
-y_train = np.array(y_train)
-
-print("\nTraining records:", len(X_train))
-
-# STEP 6: Train Linear Regression model
-model = Pipeline([
-    ("scaler", StandardScaler()),
-    ("regressor", LinearRegression())
-])
-
-model.fit(X_train, y_train)
-
-print("\nLinear Regression model trained successfully!")
-
-# STEP 7: Forecast next 24 records
+# STEP 6: Forecast next 24 hours
 FORECAST_STEPS = 24
-
-history = demand_values.copy()
-last_timestamp = timestamps[-1]
 
 forecast_results = []
 
 for step in range(1, FORECAST_STEPS + 1):
 
-    next_timestamp = last_timestamp + (
-        time_interval * step
-    )
+    # Next hour
+    next_time = history.index[-1] + pd.Timedelta(hours=1)
 
-    features = create_features(
-        next_timestamp, history
-    )
+    # Calendar features
+    hour = next_time.hour
+    day = next_time.day
+    month = next_time.month
+    day_of_week = next_time.dayofweek
+    is_weekend = 1 if day_of_week >= 5 else 0
 
-    input_data = pd.DataFrame(
-        [features], columns=feature_names
-    )
+    # Lag features
+    lag_1 = history.loc[
+        next_time - pd.Timedelta(hours=1)
+    ]
 
+    lag_24 = history.loc[
+        next_time - pd.Timedelta(hours=24)
+    ]
+
+    lag_168 = history.loc[
+        next_time - pd.Timedelta(hours=168)
+    ]
+
+    # Prepare input
+    input_data = pd.DataFrame([[
+        hour,
+        day,
+        month,
+        day_of_week,
+        is_weekend,
+        lag_1,
+        lag_24,
+        lag_168
+    ]], columns=feature_names)
+
+    # Predict demand
     predicted_demand = model.predict(input_data)[0]
 
-    # Prevent physically impossible negative demand
+    # Prevent negative predictions
     predicted_demand = max(0, predicted_demand)
 
+    # Store forecast
     forecast_results.append({
-        "TIME STAMP": next_timestamp,
+        "TIME STAMP": next_time,
         "Predicted Demand": predicted_demand
     })
 
-    # Use prediction for the next forecast step
-    history.append(predicted_demand)
+    # Add prediction to history for recursive forecasting
+    history.loc[next_time] = predicted_demand
 
-# STEP 8: Save forecast results
+    print(
+        f"Hour {step:02d}: "
+        f"{next_time} -> {predicted_demand:.2f}"
+    )
+
+# STEP 7: Save forecast results
 forecast_df = pd.DataFrame(forecast_results)
 
 forecast_df.to_csv(
-    "output/future_electricity_forecast.csv",
+    "output/future_demand_predictions.csv",
     index=False
 )
 
-print("\nFuture forecast generated successfully!")
-print(forecast_df.to_string(index=False))
+print("\n24-hour forecast generated successfully!")
+
+# STEP 8: Display forecast summary
+print("\nFORECAST SUMMARY")
+print("-" * 40)
+
+print(
+    "Average predicted demand:",
+    round(forecast_df["Predicted Demand"].mean(), 2)
+)
+
+print(
+    "Maximum predicted demand:",
+    round(forecast_df["Predicted Demand"].max(), 2)
+)
+
+print(
+    "Minimum predicted demand:",
+    round(forecast_df["Predicted Demand"].min(), 2)
+)
 
 # STEP 9: Plot historical and future demand
-plt.figure(figsize=(12, 6))
+plt.figure(figsize=(13, 6))
 
 plt.plot(
-    df["TIME STAMP"].tail(100),
+    df.index[-100:],
     df["state_demand"].tail(100),
     label="Historical Demand"
 )
@@ -162,10 +182,10 @@ plt.plot(
     forecast_df["TIME STAMP"],
     forecast_df["Predicted Demand"],
     marker="o",
-    label="Future Predicted Demand"
+    label="Random Forest Forecast"
 )
 
-plt.title("Future Electricity Demand Forecasting")
+plt.title("Karnataka Electricity Demand - Next 24 Hours")
 plt.xlabel("Time")
 plt.ylabel("Electricity Demand")
 plt.legend()
@@ -174,11 +194,13 @@ plt.grid(True)
 plt.tight_layout()
 
 plt.savefig(
-    "output/future_electricity_forecast.png"
+    "output/future_demand_forecast.png"
 )
 
 plt.show()
 
-print("\nForecast CSV saved successfully!")
-print("Forecast graph saved successfully!")
+print("\nOUTPUT FILES CREATED:")
+print("1. output/future_demand_predictions.csv")
+print("2. output/future_demand_forecast.png")
+
 print("\nFUTURE FORECASTING COMPLETED!")

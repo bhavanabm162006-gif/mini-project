@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 
@@ -5,7 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Electricity Demand Prediction</title>
+    <title>Electricity Demand Forecasting</title>
 
     <link rel="stylesheet" href="style.css">
 
@@ -14,80 +15,400 @@
 
 <body>
 
-    <main>
+    <!-- HEADER -->
 
-        <section class="card">
+    <header class="header">
 
-            <h1>Electricity Demand Prediction</h1>
+        <div class="brand">
+            <div class="brand-icon">⚡</div>
+
+            <div>
+                <h1>PowerPredict</h1>
+                <p>Electricity Demand Forecasting System</p>
+            </div>
+        </div>
+
+        <div class="live-status">
+            <span class="status-dot"></span>
+            Prediction System
+        </div>
+
+    </header>
+
+
+    <main class="container">
+
+        <!-- WELCOME SECTION -->
+
+        <section class="welcome-section">
+
+            <div>
+                <p class="welcome-label">SMART ENERGY ANALYTICS</p>
+
+                <h2>Electricity Demand Prediction</h2>
+
+                <p class="welcome-description">
+                    Analyze historical electricity consumption and forecast
+                    future demand using Machine Learning.
+                </p>
+            </div>
+
+            <div class="welcome-icon">⚡</div>
+
+        </section>
+
+
+        <!-- DATA CONNECTION STATUS -->
+
+        <section class="info-card">
+
+            <div class="info-icon">📊</div>
+
+            <div>
+                <h3>Historical Data Connected</h3>
+
+                <p id="feature-status">
+                    Loading latest electricity data...
+                </p>
+            </div>
+
+            <span id="connection-status" class="status-badge">
+                Connecting
+            </span>
+
+        </section>
+
+
+        <!-- PREDICTION FORM -->
+
+        <section class="form-card">
+
+            <div class="section-heading">
+
+                <div>
+                    <span class="section-label">MACHINE LEARNING</span>
+
+                    <h2>Demand Prediction</h2>
+
+                    <p>
+                        Values are automatically fetched from your electricity dataset.
+                    </p>
+                </div>
+
+                <div class="form-icon">🔮</div>
+
+            </div>
+
 
             <form id="predictionForm">
 
-                <label>Hour (0-23)</label>
-                <input type="number" id="hour" min="0" max="23" required>
+                <h3 class="form-subheading">
+                    📅 Time Information
+                </h3>
 
-                <label>Day (1-31)</label>
-                <input type="number" id="day" min="1" max="31" required>
+                <div class="form-grid">
 
-                <label>Month (1-12)</label>
-                <input type="number" id="month" min="1" max="12" required>
+                    <div class="form-group">
+                        <label for="hour">Hour</label>
+                        <input type="number" id="hour" readonly>
+                    </div>
 
-                <label>Day of Week (0-6)</label>
-                <input type="number" id="day_of_week" min="0" max="6" required>
+                    <div class="form-group">
+                        <label for="day">Day</label>
+                        <input type="number" id="day" readonly>
+                    </div>
 
-                <label>Previous Demand 1</label>
-                <input type="number" id="demand_lag_1" step="any" required>
+                    <div class="form-group">
+                        <label for="month">Month</label>
+                        <input type="number" id="month" readonly>
+                    </div>
 
-                <label>Previous Demand 2</label>
-                <input type="number" id="demand_lag_2" step="any" required>
+                    <div class="form-group">
+                        <label for="day_of_week">Day of Week</label>
+                        <input type="number" id="day_of_week" readonly>
+                    </div>
 
-                <label>Previous Demand 3</label>
-                <input type="number" id="demand_lag_4" step="any" required>
+                    <div class="form-group">
+                        <label for="is_weekend">Weekend</label>
+                        <input type="text" id="is_weekend" readonly>
+                    </div>
 
-                <label>Rolling Mean Demand</label>
-                <input type="number" id="demand_rolling_mean" step="any" required>
+                </div>
 
-                <button type="submit">
-                    Predict Electricity Demand
+
+                <h3 class="form-subheading">
+                    ⚡ Previous Electricity Demand
+                </h3>
+
+                <div class="form-grid">
+
+                    <div class="form-group">
+                        <label for="lag_1">Previous Hour Demand</label>
+                        <input type="number" id="lag_1" step="any" readonly>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="lag_24">Demand 24 Hours Ago</label>
+                        <input type="number" id="lag_24" step="any" readonly>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="lag_168">Demand 7 Days Ago</label>
+                        <input type="number" id="lag_168" step="any" readonly>
+                    </div>
+
+                </div>
+
+
+                <p class="automatic-note">
+                    🔒 These values are automatically retrieved from
+                    the latest available dataset.
+                </p>
+
+
+                <button type="submit" id="predictButton">
+                    ⚡ Predict Electricity Demand
                 </button>
 
             </form>
 
-            <div id="result">
-                Enter values and click Predict.
+
+            <!-- PREDICTION RESULT -->
+
+            <div id="result" class="result-box hidden">
+
+                <p>Predicted Electricity Demand</p>
+
+                <h2 id="predicted-value">--</h2>
+
+                <span>Based on Random Forest Regression</span>
+
             </div>
 
         </section>
 
 
-        <!-- LIVE PREDICTION GRAPH -->
+        <!-- LATEST PREDICTION CHART -->
 
-        <section class="card graph-container">
+        <section class="chart-card">
 
-            <h2>Live Electricity Demand Predictions</h2>
+            <div class="chart-heading">
 
-            <canvas id="predictionChart"></canvas>
+                <div>
+                    <span class="section-label">PREDICTION ANALYSIS</span>
+
+                    <h2>Latest Demand Prediction</h2>
+
+                    <p>
+                        Comparison of previous actual demand and predicted demand.
+                    </p>
+                </div>
+
+                <span class="chart-badge">Live Prediction</span>
+
+            </div>
+
+            <div class="chart-container">
+                <canvas id="predictionChart"></canvas>
+            </div>
 
         </section>
 
 
-        <!-- EXISTING HISTORICAL GRAPH -->
+        <!-- 24-HOUR FORECAST -->
 
-        <section class="card graph-container">
+        <section class="chart-card">
 
-            <h2>Actual vs Predicted Electricity Demand</h2>
+            <div class="chart-heading">
 
-            <img
-                src="../output/final_actual_vs_predicted.png"
-                alt="Actual vs Predicted Electricity Demand"
-                style="width:100%; max-width:700px;"
-            >
+                <div>
+                    <span class="section-label">FUTURE ANALYSIS</span>
+
+                    <h2>24-Hour Electricity Demand Forecast</h2>
+
+                    <p>
+                        Predicted electricity demand for the next 24 hours.
+                    </p>
+                </div>
+
+                <span class="chart-badge">Future Forecast</span>
+
+            </div>
+
+            <div class="chart-container">
+                <canvas id="futureForecastChart"></canvas>
+            </div>
+
+            <p id="forecast-status" class="forecast-status">
+                Loading future forecast...
+            </p>
+
+        </section>
+
+
+        <!-- MODEL COMPARISON DASHBOARD -->
+
+        <section class="comparison-section">
+
+            <div class="chart-heading">
+
+                <div>
+                    <span class="section-label">MODEL PERFORMANCE</span>
+
+                    <h2>Machine Learning Model Comparison</h2>
+
+                    <p>
+                        Performance comparison between Linear Regression
+                        and Random Forest Regression.
+                    </p>
+                </div>
+
+                <span class="chart-badge">Model Analysis</span>
+
+            </div>
+
+
+            <!-- METRIC CARDS -->
+
+            <div class="metric-grid">
+
+                <div class="metric-card">
+                    <h3>MAE</h3>
+                    <p>Mean Absolute Error</p>
+                    <div id="mae-best">--</div>
+                    <span>Lower is better</span>
+                </div>
+
+                <div class="metric-card">
+                    <h3>RMSE</h3>
+                    <p>Root Mean Squared Error</p>
+                    <div id="rmse-best">--</div>
+                    <span>Lower is better</span>
+                </div>
+
+                <div class="metric-card">
+                    <h3>MAPE</h3>
+                    <p>Mean Absolute Percentage Error</p>
+                    <div id="mape-best">--</div>
+                    <span>Lower is better</span>
+                </div>
+
+                <div class="metric-card">
+                    <h3>R² Score</h3>
+                    <p>Coefficient of Determination</p>
+                    <div id="r2-best">--</div>
+                    <span>Higher is better</span>
+                </div>
+
+            </div>
+
+
+            <!-- COMPARISON TABLE -->
+
+            <div class="comparison-table-wrapper">
+
+                <h3>Performance Comparison Table</h3>
+
+                <table class="comparison-table">
+
+                    <thead>
+                        <tr>
+                            <th>Model</th>
+                            <th>MAE</th>
+                            <th>RMSE</th>
+                            <th>MAPE (%)</th>
+                            <th>R² Score</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="comparisonTableBody">
+
+                        <tr>
+                            <td colspan="5">
+                                Loading model results...
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+
+            <!-- COMPARISON CHARTS -->
+
+            <h3 class="comparison-chart-title">
+                Visual Model Performance Analysis
+            </h3>
+
+            <div class="comparison-chart-grid">
+
+                <div class="comparison-chart-card">
+                    <h3>MAE Comparison</h3>
+                    <canvas id="maeChart"></canvas>
+                </div>
+
+                <div class="comparison-chart-card">
+                    <h3>RMSE Comparison</h3>
+                    <canvas id="rmseChart"></canvas>
+                </div>
+
+                <div class="comparison-chart-card">
+                    <h3>MAPE Comparison</h3>
+                    <canvas id="mapeChart"></canvas>
+                </div>
+
+                <div class="comparison-chart-card">
+                    <h3>R² Score Comparison</h3>
+                    <canvas id="r2Chart"></canvas>
+                </div>
+
+            </div>
+
+
+            <!-- BEST MODEL -->
+
+            <div class="best-model-box">
+
+                <div class="best-model-icon">🏆</div>
+
+                <div>
+                    <h3>Best Performing Model</h3>
+
+                    <h2 id="best-model-name">Loading...</h2>
+
+                    <p id="best-model-description">
+                        Analyzing model performance...
+                    </p>
+                </div>
+
+            </div>
+
+
+            <p id="comparison-status" class="forecast-status">
+                Loading model comparison...
+            </p>
 
         </section>
 
     </main>
 
 
-    <!-- JavaScript files -->
+    <!-- FOOTER -->
+
+    <footer>
+
+        <p>
+            Electricity Consumption Analysis and Forecasting Using Data Science
+        </p>
+
+        <p>
+            Powered by Python, Flask and Random Forest Regression
+        </p>
+
+    </footer>
+
 
     <script src="script.js"></script>
 

@@ -1,6 +1,6 @@
 
 # ==========================================================
-# KARNATAKA ELECTRICITY DEMAND
+# KARNATAKA ELECTRICITY DEMAND FORECASTING
 # LINEAR REGRESSION VS RANDOM FOREST COMPARISON
 # ==========================================================
 
@@ -8,6 +8,7 @@ import os
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+import joblib
 
 from sklearn.linear_model import LinearRegression
 from sklearn.ensemble import RandomForestRegressor
@@ -21,22 +22,28 @@ from sklearn.metrics import (
 )
 
 # ==========================================================
-# STEP 1: CREATE OUTPUT FOLDER
+# STEP 1: CREATE OUTPUT AND MODELS FOLDERS
 # ==========================================================
 
 os.makedirs("output", exist_ok=True)
+os.makedirs("models", exist_ok=True)
 
 print("\n==========================================")
 print(" ELECTRICITY DEMAND MODEL COMPARISON")
 print("==========================================")
 
 # ==========================================================
-# STEP 2: LOAD CLEANED DATASET
+# STEP 2: LOAD FEATURED DATASET
 # ==========================================================
 
-df = pd.read_csv(
-    "output/cleaned_electricity_data.csv"
-)
+INPUT_FILE = "output/featured_electricity_data.csv"
+
+if not os.path.exists(INPUT_FILE):
+    raise FileNotFoundError(
+        "Featured dataset not found! Run feature_engineering.py first."
+    )
+
+df = pd.read_csv(INPUT_FILE)
 
 df["TIME STAMP"] = pd.to_datetime(
     df["TIME STAMP"],
@@ -56,33 +63,11 @@ df = df.sort_values(
     "TIME STAMP"
 ).reset_index(drop=True)
 
-print("\nDataset Loaded Successfully!")
+print("\nFeatured Dataset Loaded Successfully!")
 print("Dataset Shape:", df.shape)
 
 # ==========================================================
-# STEP 3: FEATURE ENGINEERING
-# ==========================================================
-
-df["hour"] = df["TIME STAMP"].dt.hour
-df["day"] = df["TIME STAMP"].dt.day
-df["month"] = df["TIME STAMP"].dt.month
-df["day_of_week"] = df["TIME STAMP"].dt.dayofweek
-
-df["demand_lag_1"] = df["state_demand"].shift(1)
-df["demand_lag_2"] = df["state_demand"].shift(2)
-df["demand_lag_4"] = df["state_demand"].shift(4)
-
-df["demand_rolling_mean"] = (
-    df["state_demand"]
-    .shift(1)
-    .rolling(window=4)
-    .mean()
-)
-
-df = df.dropna().reset_index(drop=True)
-
-# ==========================================================
-# STEP 4: SELECT FEATURES AND TARGET
+# STEP 3: SELECT FEATURES AND TARGET
 # ==========================================================
 
 features = [
@@ -90,20 +75,38 @@ features = [
     "day",
     "month",
     "day_of_week",
-    "demand_lag_1",
-    "demand_lag_2",
-    "demand_lag_4",
-    "demand_rolling_mean"
+    "is_weekend",
+    "lag_1",
+    "lag_24",
+    "lag_168"
 ]
 
+target = "state_demand"
+
+# Check required columns
+
+required_columns = features + [target]
+
+missing_columns = [
+    col for col in required_columns
+    if col not in df.columns
+]
+
+if missing_columns:
+    raise ValueError(
+        f"Missing columns in dataset: {missing_columns}"
+    )
+
 X = df[features]
-y = df["state_demand"]
+y = df[target]
 
 print("\nSelected Features:")
 print(features)
 
+print("\nTarget Variable:", target)
+
 # ==========================================================
-# STEP 5: CHRONOLOGICAL TRAIN-TEST SPLIT
+# STEP 4: CHRONOLOGICAL TRAIN-TEST SPLIT
 # ==========================================================
 
 split_index = int(len(df) * 0.80)
@@ -114,12 +117,19 @@ X_test = X.iloc[split_index:]
 y_train = y.iloc[:split_index]
 y_test = y.iloc[split_index:]
 
-print("\nTraining Records:", len(X_train))
+print("\n==========================================")
+print(" DATASET SPLITTING")
+print("==========================================")
+
+print("Total Records:", len(df))
+print("Training Records:", len(X_train))
 print("Testing Records:", len(X_test))
 
 # ==========================================================
-# STEP 6: LINEAR REGRESSION
+# STEP 5: LINEAR REGRESSION MODEL
 # ==========================================================
+
+print("\nTraining Linear Regression Model...")
 
 linear_model = Pipeline([
     ("scaler", StandardScaler()),
@@ -130,14 +140,18 @@ linear_model.fit(X_train, y_train)
 
 linear_predictions = linear_model.predict(X_test)
 
-print("\nLinear Regression Training Completed!")
+print("Linear Regression Training Completed!")
 
 # ==========================================================
-# STEP 7: RANDOM FOREST REGRESSION
+# STEP 6: RANDOM FOREST REGRESSION MODEL
 # ==========================================================
+
+print("\nTraining Random Forest Model...")
 
 rf_model = RandomForestRegressor(
     n_estimators=200,
+    max_depth=15,
+    min_samples_split=5,
     random_state=42,
     n_jobs=-1
 )
@@ -149,14 +163,34 @@ rf_predictions = rf_model.predict(X_test)
 print("Random Forest Training Completed!")
 
 # ==========================================================
+# STEP 7: SAVE TRAINED MODELS
+# ==========================================================
+
+joblib.dump(
+    linear_model,
+    "models/linear_regression.pkl"
+)
+
+joblib.dump(
+    rf_model,
+    "models/random_forest.pkl"
+)
+
+print("\nTrained models saved successfully!")
+
+# ==========================================================
 # STEP 8: EVALUATION FUNCTION
 # ==========================================================
 
 def calculate_metrics(actual, predicted):
 
-    mae = mean_absolute_error(actual, predicted)
+    mae = mean_absolute_error(
+        actual, predicted
+    )
 
-    mse = mean_squared_error(actual, predicted)
+    mse = mean_squared_error(
+        actual, predicted
+    )
 
     rmse = np.sqrt(mse)
 
@@ -165,22 +199,22 @@ def calculate_metrics(actual, predicted):
 
     nonzero = actual_values != 0
 
-    mape = (
-        np.mean(
+    if np.any(nonzero):
+        mape = np.mean(
             np.abs(
                 (actual_values[nonzero] -
                  predicted_values[nonzero]) /
                 actual_values[nonzero]
             )
         ) * 100
-        if np.any(nonzero)
-        else np.nan
+    else:
+        mape = np.nan
+
+    r2 = r2_score(
+        actual, predicted
     )
 
-    r2 = r2_score(actual, predicted)
-
     return mae, mse, rmse, mape, r2
-
 
 # ==========================================================
 # STEP 9: CALCULATE MODEL PERFORMANCE
@@ -200,24 +234,24 @@ print("\n==========================================")
 print(" LINEAR REGRESSION PERFORMANCE")
 print("==========================================")
 
-print("MAE:", linear_results[0])
-print("MSE:", linear_results[1])
-print("RMSE:", linear_results[2])
-print("MAPE:", linear_results[3])
-print("R2 Score:", linear_results[4])
+print("MAE:", round(linear_results[0], 4))
+print("MSE:", round(linear_results[1], 4))
+print("RMSE:", round(linear_results[2], 4))
+print("MAPE:", round(linear_results[3], 4), "%")
+print("R2 Score:", round(linear_results[4], 4))
 
 print("\n==========================================")
 print(" RANDOM FOREST PERFORMANCE")
 print("==========================================")
 
-print("MAE:", rf_results[0])
-print("MSE:", rf_results[1])
-print("RMSE:", rf_results[2])
-print("MAPE:", rf_results[3])
-print("R2 Score:", rf_results[4])
+print("MAE:", round(rf_results[0], 4))
+print("MSE:", round(rf_results[1], 4))
+print("RMSE:", round(rf_results[2], 4))
+print("MAPE:", round(rf_results[3], 4), "%")
+print("R2 Score:", round(rf_results[4], 4),)
 
 # ==========================================================
-# STEP 10: CREATE COMPARISON TABLE
+# STEP 10: CREATE MODEL COMPARISON TABLE
 # ==========================================================
 
 comparison = pd.DataFrame({
@@ -242,7 +276,7 @@ comparison = pd.DataFrame({
         rf_results[2]
     ],
 
-    "MAPE": [
+    "MAPE (%)": [
         linear_results[3],
         rf_results[3]
     ],
@@ -258,7 +292,7 @@ print("\n==========================================")
 print(" FINAL MODEL COMPARISON")
 print("==========================================")
 
-print(comparison)
+print(comparison.to_string(index=False))
 
 comparison.to_csv(
     "output/final_model_comparison.csv",
@@ -332,10 +366,14 @@ plt.savefig(
 plt.close()
 
 # ==========================================================
-# STEP 13: ERROR METRICS COMPARISON GRAPH
+# STEP 13: ERROR METRICS COMPARISON GRAPHS
 # ==========================================================
 
-metrics_to_plot = ["MAE", "RMSE", "MAPE"]
+metrics_to_plot = [
+    "MAE",
+    "RMSE",
+    "MAPE (%)"
+]
 
 for metric in metrics_to_plot:
 
@@ -355,15 +393,22 @@ for metric in metrics_to_plot:
 
     plt.tight_layout()
 
+    filename = (
+        metric.lower()
+        .replace(" ", "_")
+        .replace("(", "")
+        .replace(")", "")
+    )
+
     plt.savefig(
-        f"output/{metric.lower()}_comparison.png",
+        f"output/{filename}_comparison.png",
         dpi=300
     )
 
     plt.close()
 
 # ==========================================================
-# STEP 14: R2 SCORE COMPARISON
+# STEP 14: R2 SCORE COMPARISON GRAPH
 # ==========================================================
 
 plt.figure(figsize=(8, 5))
@@ -388,27 +433,41 @@ plt.savefig(
 plt.close()
 
 # ==========================================================
-# STEP 15: IDENTIFY BETTER MODEL
+# STEP 15: IDENTIFY BEST MODEL
 # ==========================================================
 
 print("\n==========================================")
 print(" FINAL PROJECT RESULT")
 print("==========================================")
 
-if rf_results[4] > linear_results[4]:
+best_model = comparison.loc[
+    comparison["RMSE"].idxmin(),
+    "Model"
+]
 
-    print("Random Forest has a higher R2 Score.")
+print("Best Model Based on RMSE:", best_model)
 
-elif linear_results[4] > rf_results[4]:
+print("\nLower MAE, RMSE and MAPE indicate smaller errors.")
+print("Higher R2 Score indicates a better model fit.")
 
-    print("Linear Regression has a higher R2 Score.")
+# ==========================================================
+# STEP 16: FINAL STATUS
+# ==========================================================
 
-else:
+print("\n==========================================")
+print(" ALL FILES SAVED SUCCESSFULLY!")
+print("==========================================")
 
-    print("Both models have equal R2 Scores.")
+print("\nGenerated Files:")
 
-print("\nLower MAE, RMSE and MAPE indicate smaller prediction errors.")
-
-print("\nAll comparison files saved successfully!")
+print("1. output/final_model_comparison.csv")
+print("2. output/final_model_predictions.csv")
+print("3. output/final_actual_vs_predicted.png")
+print("4. output/mae_comparison.png")
+print("5. output/rmse_comparison.png")
+print("6. output/mape_comparison.png")
+print("7. output/final_r2_comparison.png")
+print("8. models/linear_regression.pkl")
+print("9. models/random_forest.pkl")
 
 print("\nMODEL COMPARISON COMPLETED!")
