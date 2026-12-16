@@ -105,6 +105,45 @@
                 <h3 class="form-subheading">
                     📅 Time Information
                 </h3>
+                <div class="form-grid">
+
+    <div class="form-group">
+        <label for="selectedDate">Select Date</label>
+        <input type="date" id="selectedDate" required>
+    </div>
+
+    <div class="form-group">
+        <label for="selectedHour">Select Hour</label>
+        <select id="selectedHour" required>
+            <option value="">Choose Hour</option>
+            <option value="0">12 AM</option>
+            <option value="1">1 AM</option>
+            <option value="2">2 AM</option>
+            <option value="3">3 AM</option>
+            <option value="4">4 AM</option>
+            <option value="5">5 AM</option>
+            <option value="6">6 AM</option>
+            <option value="7">7 AM</option>
+            <option value="8">8 AM</option>
+            <option value="9">9 AM</option>
+            <option value="10">10 AM</option>
+            <option value="11">11 AM</option>
+            <option value="12">12 PM</option>
+            <option value="13">1 PM</option>
+            <option value="14">2 PM</option>
+            <option value="15">3 PM</option>
+            <option value="16">4 PM</option>
+            <option value="17">5 PM</option>
+            <option value="18">6 PM</option>
+            <option value="19">7 PM</option>
+            <option value="20">8 PM</option>
+            <option value="21">9 PM</option>
+            <option value="22">10 PM</option>
+            <option value="23">11 PM</option>
+        </select>
+    </div>
+
+</div>
 
                 <div class="form-grid">
 
@@ -186,6 +225,34 @@
             </div>
 
         </section>
+
+<!-- AUTOMATIC NEXT-HOUR FORECAST -->
+
+<section class="chart-card">
+
+    <div class="chart-heading">
+        <div>
+            <span class="section-label">AUTOMATIC FORECAST</span>
+            <h2>Next-Hour Electricity Demand</h2>
+            <p>Automatically predicted demand using Random Forest Regression.</p>
+        </div>
+
+        <span class="chart-badge">Automatic Prediction</span>
+    </div>
+
+    <div class="metric-card">
+        <h3>Predicted Electricity Demand</h3>
+        <h2 id="automatic-predicted-value">Loading...</h2>
+        <p id="automatic-prediction-time">Waiting for forecast...</p>
+        <span>Random Forest Regression</span>
+    </div>
+
+    <p id="automatic-forecast-status" class="forecast-status">
+        Loading automatic forecast...
+    </p>
+
+</section>
+
 
 
         <!-- LATEST PREDICTION CHART -->

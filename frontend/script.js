@@ -20,6 +20,7 @@ const forecastStatus = document.getElementById("forecast-status");
 const comparisonStatus = document.getElementById("comparison-status");
 
 let latestFeatures = null;
+let selectedActualDemand = null;
 
 let comparisonCharts = {};
 
@@ -243,55 +244,194 @@ async function loadLatestFeatures() {
     }
 
 }
+/* ==========================================
+   AUTOMATIC NEXT-HOUR FORECAST
+========================================== */
 
+async function loadAutomaticForecast() {
+
+    try {
+
+        const response = await fetch("/api/automatic-forecast");
+
+        const data = await response.json();
+
+        if (!response.ok || data.status !== "success") {
+            throw new Error(
+                data.message || "Unable to load automatic forecast."
+            );
+        }
+
+        console.log("Automatic Forecast:", data);
+        document.getElementById("automatic-predicted-value").textContent =
+    Number(data.predicted_electricity_demand).toFixed(2);
+
+document.getElementById("automatic-prediction-time").textContent =
+    "Forecast time: " +
+    new Date(data.prediction_timestamp).toLocaleString();
+
+document.getElementById("automatic-forecast-status").textContent =
+    "Automatic forecast generated successfully.";
+
+        // Display forecast in console
+        console.log(
+            "Predicted Electricity Demand:",
+            data.predicted_electricity_demand
+        );
+
+        console.log(
+            "Prediction Time:",
+            data.prediction_timestamp
+        );
+
+    } catch (error) {
+
+        console.error("Automatic forecast error:", error);
+
+    }
+
+}
+
+/* ==========================================
+   FETCH FEATURES FOR SELECTED DATE AND HOUR
+========================================== */
+
+async function loadSelectedFeatures() {
+
+    const selectedDate = document.getElementById("selectedDate").value;
+    const selectedHour = document.getElementById("selectedHour").value;
+
+    if (!selectedDate || selectedHour === "") {
+        return;
+    }
+
+    try {
+
+        featureStatus.textContent =
+            "Loading selected date and hour...";
+
+        const response = await fetch(
+            `/api/features-for-time?date=${encodeURIComponent(selectedDate)}&hour=${encodeURIComponent(selectedHour)}`
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || data.status !== "success") {
+            throw new Error(data.message || "Unable to load selected data.");
+        }
+
+        latestFeatures = data.features;
+        console.log("Selected features:", latestFeatures);
+console.log("Actual demand:", selectedActualDemand);
+        selectedActualDemand = Number(data.actual_demand);
+
+        // Update time features
+
+        document.getElementById("hour").value =
+            latestFeatures.hour;
+
+        document.getElementById("day").value =
+            latestFeatures.day;
+
+        document.getElementById("month").value =
+            latestFeatures.month;
+
+        document.getElementById("day_of_week").value =
+            latestFeatures.day_of_week;
+
+        document.getElementById("is_weekend").value =
+            latestFeatures.is_weekend ? "Yes" : "No";
+
+        // Update previous electricity demand
+
+        document.getElementById("lag_1").value =
+            latestFeatures.lag_1.toFixed(2);
+
+        document.getElementById("lag_24").value =
+            latestFeatures.lag_24.toFixed(2);
+
+        document.getElementById("lag_168").value =
+            latestFeatures.lag_168.toFixed(2);
+
+        featureStatus.textContent =
+            "Selected historical data loaded successfully.";
+
+        // Show actual and predicted comparison later
+
+        predictionChart.data.datasets[0].data = [
+            selectedActualDemand,
+            0
+        ];
+
+        predictionChart.update();
+
+        // Clear previous prediction
+
+        resultBox.classList.add("hidden");
+
+    } catch (error) {
+
+        console.error("Selected feature error:", error);
+
+        latestFeatures = null;
+        selectedActualDemand = null;
+
+        featureStatus.textContent = error.message;
+
+        resultBox.classList.add("hidden");
+
+    }
+
+}
+
+
+// Listen for date and hour changes
+
+document.getElementById("selectedDate").addEventListener(
+    "change",
+    loadSelectedFeatures
+);
+
+document.getElementById("selectedHour").addEventListener(
+    "change",
+    loadSelectedFeatures
+);
 
 /* ==========================================
    4. PREDICT ELECTRICITY DEMAND
 ========================================== */
+
+
 
 form.addEventListener("submit", async function(event) {
 
     event.preventDefault();
 
     if (!latestFeatures) {
-
-        alert("Dataset values are not loaded yet. Please wait.");
-
+        alert("Please select a valid date and hour or wait for the latest data.");
         return;
     }
 
     try {
 
         predictButton.disabled = true;
-
         predictButton.textContent = "Predicting...";
 
         resultBox.classList.add("hidden");
 
-
         const response = await fetch("/predict", {
-
             method: "POST",
-
             headers: {
                 "Content-Type": "application/json"
             },
-
             body: JSON.stringify(latestFeatures)
-
         });
-
 
         const data = await response.json();
 
         if (!response.ok || data.status !== "success") {
-
-            throw new Error(
-                data.message || "Prediction failed."
-            );
-
+            throw new Error(data.message || "Prediction failed.");
         }
-
 
         const prediction =
             Number(data.predicted_electricity_demand);
@@ -300,24 +440,21 @@ form.addEventListener("submit", async function(event) {
             throw new Error("Invalid prediction received.");
         }
 
-
-        // DISPLAY PREDICTION
-
-        predictedValue.textContent =
-            prediction.toFixed(2);
+        predictedValue.textContent = prediction.toFixed(2);
 
         resultBox.classList.remove("hidden");
 
-
-        // UPDATE CHART
+        const actualDemand =
+            selectedActualDemand !== null
+                ? selectedActualDemand
+                : latestFeatures.lag_1;
 
         predictionChart.data.datasets[0].data = [
-            latestFeatures.lag_1,
+            actualDemand,
             prediction
         ];
 
         predictionChart.update();
-
 
     } catch (error) {
 
@@ -768,7 +905,6 @@ function createComparisonChart(
 
 }
 
-
 /* ==========================================
    8. LOAD ALL DASHBOARD DATA
 ========================================== */
@@ -778,7 +914,8 @@ async function initializeDashboard() {
     await Promise.all([
         loadLatestFeatures(),
         loadFutureForecast(),
-        loadModelComparison()
+        loadModelComparison(),
+        loadAutomaticForecast()
     ]);
 
 }
